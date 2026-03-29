@@ -1,0 +1,1082 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>工时分析-Ellie团队</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{
+  --c1:#f97316;--c1l:#fff7ed;--c2:#0ea5e9;--c2l:#f0f9ff;
+  --green:#16a34a;--greenl:#f0fdf4;--red:#ef4444;--redl:#fef2f2;
+  --amber:#f59e0b;--amberl:#fffbeb;--purple:#8b5cf6;--purplel:#f5f3ff;
+  --teal:#0d9488;--teall:#f0fdfa;
+  --ink:#18181b;--ink2:#3f3f46;--muted:#71717a;
+  --bg:#f4f4f5;--card:#fff;--border:#e4e4e7;
+  --shadow:0 1px 3px rgba(0,0,0,.07),0 1px 2px rgba(0,0,0,.05);
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:'Noto Sans SC',sans-serif;background:var(--bg);color:var(--ink);font-size:13px;line-height:1.6;}
+
+/* UPLOAD */
+#uploadOverlay{position:fixed;inset:0;background:rgba(15,23,42,.75);z-index:999;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(4px);}
+#uploadOverlay.hidden{display:none;}
+.upload-box{background:#fff;border-radius:20px;padding:48px 60px;text-align:center;max-width:520px;width:90%;box-shadow:0 24px 48px rgba(0,0,0,.2);}
+.upload-box.drag{border:2px dashed var(--c1);background:#fff7ed;}
+.upl-icon{font-size:48px;margin-bottom:16px;}
+.upl-title{font-size:18px;font-weight:700;margin-bottom:8px;}
+.upl-sub{color:var(--muted);font-size:12px;margin-bottom:24px;line-height:1.7;}
+.upl-btn{display:inline-flex;align-items:center;gap:8px;background:var(--c1);color:#fff;border:none;padding:11px 26px;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;transition:all .2s;}
+.upl-btn:hover{background:#ea6c00;transform:translateY(-1px);}
+.upl-note{margin-top:12px;font-size:11px;color:#a1a1aa;}
+.upl-err{margin-top:10px;color:var(--red);font-size:12px;display:none;}
+.upl-progress{width:100%;height:4px;background:#e4e4e7;border-radius:2px;margin-top:16px;overflow:hidden;display:none;}
+.upl-progress-fill{height:100%;background:var(--c1);border-radius:2px;animation:prog 1.4s ease-in-out infinite;}
+@keyframes prog{0%{width:0;margin-left:0}50%{width:60%;margin-left:20%}100%{width:0;margin-left:100%}}
+
+/* TOP BAR - two rows */
+.topbar{background:linear-gradient(135deg,#ccdff2,#d6e8f7);color:#1a3a5c;position:sticky;top:0;z-index:200;box-shadow:0 2px 10px rgba(100,160,215,.3);}
+.tb-row1{display:flex;align-items:center;padding:0 24px;height:48px;border-bottom:1px solid rgba(120,170,220,.25);gap:0;}
+.tb-row2{display:flex;align-items:stretch;padding:0 24px;height:38px;}
+.tb-brand{font-size:17px;font-weight:700;margin-right:18px;display:flex;align-items:center;gap:9px;flex-shrink:0;color:#0f2d50;letter-spacing:.01em;}
+.tb-div{width:1px;height:22px;background:rgba(80,130,180,.28);margin:0 14px;flex-shrink:0;}
+
+/* Dept buttons */
+.dept-filter{display:flex;align-items:center;gap:5px;flex-shrink:0;}
+.dept-label{font-size:11px;color:#3a6690;margin-right:4px;white-space:nowrap;font-weight:500;}
+.dept-btn{font-size:11px;font-weight:600;padding:4px 13px;border-radius:6px;cursor:pointer;border:1px solid rgba(60,110,170,.3);background:rgba(255,255,255,.5);color:#1e4d7a;transition:all .18s;white-space:nowrap;font-family:inherit;}
+.dept-btn:hover{background:rgba(255,255,255,.78);color:#0f2d50;}
+.dept-btn.active{background:#f97316;border-color:#f97316;color:#fff;box-shadow:0 2px 6px rgba(249,115,22,.35);}
+
+/* Date filter */
+.date-filter{display:flex;align-items:center;gap:7px;flex-shrink:0;}
+.date-label{font-size:11px;color:#3a6690;white-space:nowrap;font-weight:500;}
+.date-input{background:rgba(255,255,255,.6);border:1px solid rgba(60,110,170,.28);color:#1a3a5c;border-radius:5px;padding:3px 8px;font-size:11px;font-family:inherit;width:108px;}
+.date-input:focus{outline:none;border-color:#f97316;background:#fff;}
+.date-sep{font-size:11px;color:#3a6690;}
+.btn-apply{font-size:11px;font-weight:600;background:rgba(249,115,22,.15);border:1px solid rgba(249,115,22,.45);color:#c04f06;padding:3px 10px;border-radius:5px;cursor:pointer;font-family:inherit;transition:all .15s;}
+.btn-apply:hover{background:rgba(249,115,22,.28);}
+
+/* Right controls */
+.tb-right{display:flex;align-items:center;gap:8px;margin-left:auto;padding-left:14px;flex-shrink:0;}
+.btn-upload{display:flex;align-items:center;gap:5px;background:rgba(255,255,255,.5);color:#1e4d7a;border:1px solid rgba(60,110,170,.28);padding:5px 12px;border-radius:7px;font-size:11px;cursor:pointer;font-family:inherit;transition:all .2s;white-space:nowrap;}
+.btn-upload:hover{background:rgba(255,255,255,.8);}
+.btn-pdf{background:#f97316;color:#fff;border:none;padding:5px 14px;border-radius:7px;font-size:11px;font-weight:600;cursor:pointer;font-family:inherit;transition:all .2s;white-space:nowrap;box-shadow:0 2px 6px rgba(249,115,22,.3);}
+.btn-pdf:hover{background:#ea6c00;}
+.tb-meta{font-size:11px;color:#3a6690;font-family:'DM Mono',monospace;white-space:nowrap;}
+
+/* Nav row */
+.tb-nav{display:flex;align-items:stretch;overflow-x:auto;scrollbar-width:none;flex:1;}
+.tb-nav::-webkit-scrollbar{display:none;}
+.nav-btn{font-size:12px;color:#3a6690;padding:0 15px;display:flex;align-items:center;cursor:pointer;border-bottom:2px solid transparent;transition:all .18s;white-space:nowrap;user-select:none;flex-shrink:0;font-family:inherit;background:none;border-top:none;border-left:none;border-right:none;}
+.nav-btn:hover{color:#0f2d50;}
+.nav-btn.active{color:#0f2d50;border-bottom-color:#f97316;font-weight:700;}
+
+/* MAIN */
+.main{max-width:1480px;margin:0 auto;padding:20px 28px 60px;}
+.page{display:none;animation:fadeIn .22s ease;}
+.page.active{display:block;}
+@keyframes fadeIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+
+/* Sections */
+.sec-hd{display:flex;align-items:center;gap:10px;margin-bottom:16px;}
+.sec-bar{width:4px;height:20px;border-radius:2px;background:var(--c1);flex-shrink:0;}
+.sec-title{font-size:16px;font-weight:700;}
+.sec-sub{font-size:12px;color:var(--muted);}
+
+/* KPI */
+.kpi-row{display:grid;grid-template-columns:repeat(5,1fr);gap:13px;margin-bottom:18px;}
+.kpi{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px 18px;box-shadow:var(--shadow);position:relative;overflow:hidden;}
+.kpi::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;}
+.kpi.c1::before{background:var(--c1);}
+.kpi.c2::before{background:var(--c2);}
+.kpi.green::before{background:var(--green);}
+.kpi.red::before{background:var(--red);}
+.kpi.purple::before{background:var(--purple);}
+.kpi.teal::before{background:var(--teal);}
+.kpi.amber::before{background:var(--amber);}
+.kpi-lbl{font-size:11px;color:var(--muted);font-weight:500;margin-bottom:5px;}
+.kpi-val{font-size:26px;font-weight:700;font-family:'DM Mono',monospace;line-height:1;margin-bottom:2px;}
+.kpi.c1 .kpi-val{color:var(--c1);}
+.kpi.c2 .kpi-val{color:var(--c2);}
+.kpi.green .kpi-val{color:var(--green);}
+.kpi.red .kpi-val{color:var(--red);}
+.kpi.purple .kpi-val{color:var(--purple);}
+.kpi.teal .kpi-val{color:var(--teal);}
+.kpi.amber .kpi-val{color:var(--amber);}
+.kpi-sub{font-size:10px;color:var(--muted);}
+
+/* Card */
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:var(--shadow);}
+.card-hd{padding:13px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;}
+.card-title{font-size:13px;font-weight:600;}
+.card-note{font-size:11px;color:var(--muted);}
+.card-bd{padding:18px;}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:15px;}
+.chart-wrap{position:relative;}
+.summary{background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:11px 14px;font-size:12px;color:#0369a1;line-height:1.7;margin-top:13px;}
+.summary strong{color:#0c4a6e;}
+
+/* Table */
+.tbl-wrap{overflow-x:auto;}
+table{width:100%;border-collapse:collapse;font-size:12px;}
+thead th{background:#fafafa;color:var(--ink2);padding:8px 12px;font-weight:600;font-size:11px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--border);}
+tbody tr{border-bottom:1px solid #f4f4f5;transition:background .12s;}
+tbody tr:last-child{border-bottom:none;}
+tbody tr:hover{background:#fafafa;}
+td{padding:8px 12px;vertical-align:middle;}
+.num{font-family:'DM Mono',monospace;font-size:12px;}
+
+/* Badge */
+.badge{display:inline-flex;align-items:center;padding:2px 7px;border-radius:99px;font-size:10px;font-weight:600;white-space:nowrap;}
+.badge.red{background:var(--redl);color:var(--red);}
+.badge.orange{background:var(--c1l);color:var(--c1);}
+.badge.green{background:var(--greenl);color:var(--green);}
+.badge.blue{background:var(--c2l);color:var(--c2);}
+.badge.amber{background:var(--amberl);color:var(--amber);}
+.badge.gray{background:#f4f4f5;color:var(--muted);}
+.badge.purple{background:var(--purplel);color:var(--purple);}
+
+/* Select / editable */
+select.asel{border:1px solid var(--border);border-radius:5px;padding:3px 5px;font-size:11px;font-family:inherit;background:#fff;cursor:pointer;color:var(--ink2);width:100%;max-width:145px;}
+select.asel:focus{outline:2px solid var(--c1);}
+select.asel.picked{background:var(--c1l);color:var(--c1);border-color:var(--c1);font-weight:600;}
+td.editable{cursor:text;min-width:110px;}
+td.editable:focus{outline:2px solid var(--c1);outline-offset:-2px;background:#fff7ed;}
+td.editable:empty::before{content:'点击填写…';color:#d4d4d8;font-size:11px;}
+
+/* Mini bars */
+.mini-bars{display:flex;gap:2px;align-items:flex-end;height:30px;}
+.mini-bar{flex:1;border-radius:1px 1px 0 0;min-height:2px;}
+
+/* Rank bars */
+.rb-wrap{display:flex;align-items:center;gap:8px;margin-bottom:6px;}
+.rb-name{font-size:12px;width:66px;flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.rb-bg{flex:1;height:8px;background:#f1f5f9;border-radius:4px;overflow:hidden;min-width:40px;}
+.rb-fill{height:100%;border-radius:4px;transition:width .35s ease;}
+.rb-val{font-family:'DM Mono',monospace;font-size:11px;min-width:44px;text-align:right;font-weight:700;}
+
+/* Daily cells */
+.dc{font-family:'DM Mono',monospace;font-size:11px;padding:2px 4px;border-radius:3px;text-align:center;white-space:nowrap;}
+.dc-high{background:#fff3e0;color:#e65100;font-weight:700;}
+.dc-low{background:#fce4ec;color:#c62828;font-weight:700;}
+.dc-norm{color:var(--ink2);}
+.dc-leave{background:#f4f4f5;color:#a1a1aa;font-style:italic;}
+.dc-fleave{background:#e0f2fe;color:#0369a1;font-style:italic;}
+.dc-absent{color:#d4d4d8;}
+.dc-weekend{background:#f8f0ff;color:#7c3aed;}
+
+/* Sticky columns */
+.sticky-table{border-collapse:separate;border-spacing:0;}
+.sticky-table .sticky-col-1,.sticky-table .sticky-col-2{position:sticky;z-index:2;background:var(--card);}
+.sticky-table thead .sticky-col-1,.sticky-table thead .sticky-col-2{z-index:3;background:#fafafa;}
+.sticky-table .sticky-col-1{left:0;width:88px;min-width:88px;max-width:88px;border-right:1px solid #e4e4e7;}
+.sticky-table .sticky-col-2{left:88px;width:56px;min-width:56px;border-right:1px solid #e4e4e7;}
+
+/* Date header */
+.date-hd{display:flex;flex-direction:column;align-items:center;gap:1px;}
+.date-hd .date-num{font-size:11px;font-weight:600;}
+.date-hd .date-dow{font-size:9px;color:var(--muted);}
+.date-hd .date-dow.wkend{color:#7c3aed;}
+
+/* Inner tabs */
+.itabs{display:flex;border-bottom:1px solid var(--border);margin-bottom:16px;}
+.itab{padding:8px 18px;font-size:12px;font-weight:500;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;user-select:none;transition:all .18s;}
+.itab:hover{color:var(--ink2);}
+.itab.active{color:var(--c1);border-bottom-color:var(--c1);font-weight:600;}
+.ipane{display:none;}
+.ipane.active{display:block;}
+
+/* Person cards - 2 per row */
+.person-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;}
+.pc{background:var(--card);border:1px solid var(--border);border-radius:11px;padding:14px 16px;box-shadow:var(--shadow);}
+.pc-name{font-weight:700;font-size:13px;margin-bottom:2px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+.pc-meta{font-size:11px;color:var(--muted);margin-bottom:8px;}
+
+/* Team compare */
+.team-compare{display:grid;grid-template-columns:1fr 1fr;gap:15px;}
+.tc-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:20px 22px;box-shadow:var(--shadow);}
+.tc-header{display:flex;align-items:center;gap:8px;margin-bottom:16px;}
+.tc-dot{width:10px;height:10px;border-radius:50%;}
+.tc-name{font-size:14px;font-weight:700;}
+.tc-count{font-size:12px;color:var(--muted);}
+.tc-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:16px;}
+.tc-kpi{text-align:center;padding:8px 4px;background:#f8fafc;border-radius:8px;}
+.tc-kpi-val{font-family:'DM Mono',monospace;font-size:19px;font-weight:700;line-height:1.1;}
+.tc-kpi-lbl{font-size:10px;color:var(--muted);margin-top:2px;}
+.tc-rank-title{font-size:11px;font-weight:600;color:var(--ink2);margin-bottom:8px;}
+
+/* Anomaly pills */
+.apill{display:inline-flex;align-items:center;padding:2px 10px;border-radius:6px;font-size:11px;font-weight:700;}
+.apill.hi{background:var(--c1l);color:var(--c1);}
+.apill.lo{background:var(--redl);color:var(--red);}
+.apill.time{background:var(--purplel);color:var(--purple);}
+
+/* Insight */
+.insight-grid{display:grid;grid-template-columns:1fr 1fr;gap:13px;}
+.ic{border-radius:11px;padding:15px 17px;border-left:4px solid;}
+.ic.red{background:var(--redl);border-color:var(--red);}
+.ic.orange{background:var(--c1l);border-color:var(--c1);}
+.ic.amber{background:var(--amberl);border-color:var(--amber);}
+.ic.green{background:var(--greenl);border-color:var(--green);}
+.ic.blue{background:var(--c2l);border-color:var(--c2);}
+.ic.purple{background:var(--purplel);border-color:var(--purple);}
+.ic-tag{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px;}
+.ic.red .ic-tag{color:var(--red);}.ic.orange .ic-tag{color:var(--c1);}.ic.amber .ic-tag{color:var(--amber);}
+.ic.green .ic-tag{color:var(--green);}.ic.blue .ic-tag{color:var(--c2);}.ic.purple .ic-tag{color:var(--purple);}
+.ic-title{font-size:13px;font-weight:700;margin-bottom:4px;}
+.ic-body{font-size:12px;color:#3f3f46;line-height:1.7;}
+.ic-body strong{color:var(--ink);}
+
+/* Leave tag */
+.ltag{display:inline-flex;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:5px;padding:2px 7px;font-size:10px;font-weight:600;}
+
+/* Hday chip */
+.hchip{display:inline-block;margin:1px 2px;font-size:10px;background:#fefce8;border:1px solid #fde68a;border-radius:3px;padding:1px 5px;}
+
+/* Search */
+.search-wrap{display:flex;align-items:center;gap:8px;margin-bottom:12px;}
+.search-input{border:1px solid var(--border);border-radius:7px;padding:6px 12px;font-size:12px;font-family:inherit;background:#fff;color:var(--ink);width:220px;transition:border .15s;}
+.search-input:focus{outline:none;border-color:var(--c1);}
+.search-clear{font-size:11px;color:var(--muted);cursor:pointer;background:none;border:none;padding:4px 6px;border-radius:4px;}
+.search-clear:hover{color:var(--red);}
+
+/* Shift cells */
+.sh-bai{background:#dbeafe;color:#1d4ed8;font-weight:700;border-radius:4px;padding:2px 7px;font-size:11px;display:inline-block;text-align:center;}
+.sh-zhong{background:#fef3c7;color:#b45309;font-weight:700;border-radius:4px;padding:2px 7px;font-size:11px;display:inline-block;text-align:center;}
+.sh-ye{background:#1e293b;color:#94a3b8;font-weight:700;border-radius:4px;padding:2px 7px;font-size:11px;display:inline-block;text-align:center;}
+.sh-xiu{background:#f4f4f5;color:#a1a1aa;border-radius:4px;padding:2px 7px;font-size:11px;display:inline-block;text-align:center;}
+
+@media print{
+  .topbar,#uploadOverlay{display:none!important;}
+  .main{padding:0;}
+  .page{display:block!important;page-break-after:always;}
+  body{background:#fff;}
+}
+@media(max-width:1024px){
+  .kpi-row{grid-template-columns:repeat(3,1fr);}
+  .g2,.team-compare,.person-grid{grid-template-columns:1fr;}
+  .main{padding:14px;}
+  .tc-kpis{grid-template-columns:repeat(2,1fr);}
+}
+</style>
+</head>
+<body>
+
+<!-- UPLOAD OVERLAY -->
+<div id="uploadOverlay">
+  <div class="upload-box" id="dropBox">
+    <div class="upl-icon">📊</div>
+    <div class="upl-title">工时分析</div>
+    <div class="upl-sub">上传包含 <strong>Engine &amp; Loan、FE、PRCM、请假（所有）、PRCM值班表</strong> 的Excel<br>
+      <span style="font-size:11px">列：天、用户、work_day_flag、部门、净活动时长、上机时间、下机时间</span>
+    </div>
+    <button class="upl-btn" onclick="document.getElementById('fileIn').click()">📁 选择文件</button>
+    <input type="file" id="fileIn" accept=".xlsx,.xls" style="display:none" onchange="handleFile(event)">
+    <div class="upl-progress" id="uplProg"><div class="upl-progress-fill"></div></div>
+    <div class="upl-err" id="uplErr"></div>
+    <div class="upl-note">仅在本地浏览器处理 · 不上传任何服务器</div>
+  </div>
+</div>
+
+<!-- TOP BAR -->
+<div class="topbar">
+  <div class="tb-row1">
+    <div class="tb-brand">工时分析</div>
+    <div class="tb-div"></div>
+    <div class="dept-filter">
+      <span class="dept-label">部门</span>
+      <button class="dept-btn active" data-dept="Engine&Loan" onclick="setDept('Engine&Loan',this)">Engine &amp; Loan</button>
+      <button class="dept-btn" data-dept="PRCM" onclick="setDept('PRCM',this)">PRCM</button>
+      <button class="dept-btn" data-dept="FE" onclick="setDept('FE',this)">FE</button>
+    </div>
+    <div class="tb-div"></div>
+    <div class="date-filter">
+      <span class="date-label">日期范围</span>
+      <input type="date" class="date-input" id="dateStart">
+      <span class="date-sep">—</span>
+      <input type="date" class="date-input" id="dateEnd">
+      <button class="btn-apply" onclick="applyDateFilter()">应用</button>
+    </div>
+    <div class="tb-right">
+      <span class="tb-meta" id="tbMeta">—</span>
+      <button class="btn-upload" onclick="showUpload()">↑ 重新上传</button>
+      <button class="btn-pdf" onclick="doPDF()">⬇ 导出PDF</button>
+    </div>
+  </div>
+  <div class="tb-row2">
+    <div class="tb-nav">
+      <button class="nav-btn active" data-p="p1">整体概览</button>
+      <button class="nav-btn" data-p="p2">异常员工</button>
+      <button class="nav-btn" data-p="p3">加班情况</button>
+      <button class="nav-btn" data-p="p4">员工明细</button>
+      <button class="nav-btn" data-p="p5">HRBP洞察</button>
+      <button class="nav-btn" data-p="p6" id="dutyNavBtn" style="display:none">PRCM值班运营</button>
+    </div>
+  </div>
+</div>
+
+<div class="main">
+
+<!-- P1 整体概览 -->
+<div class="page active" id="p1">
+  <div class="sec-hd"><div class="sec-bar"></div><div class="sec-title">整体概览</div><div class="sec-sub" id="p1sub">—</div></div>
+  <div class="kpi-row" id="kpiRow"></div>
+  <div class="g2" style="margin-bottom:15px" id="p1DistRow">
+    <div class="card">
+      <div class="card-hd"><span class="card-title">工时分布（工作日出勤）</span><span class="card-note" id="distNote"></span></div>
+      <div class="card-bd"><div class="chart-wrap" style="height:210px"><canvas id="distChart"></canvas></div>
+        <div class="summary" id="distSum"></div>
+      </div>
+    </div>
+    <div class="card" id="rankCard">
+      <div class="card-hd"><span class="card-title">成员日均工时排名</span><span class="card-note">已排除请假日</span></div>
+      <div class="card-bd" id="rankBars"></div>
+    </div>
+  </div>
+  <div id="subTeamSection" style="display:none">
+    <div class="sec-hd" style="margin-top:2px"><div class="sec-bar" style="background:var(--c2)"></div><div class="sec-title" style="font-size:14px">部门对比</div></div>
+    <div class="team-compare" id="teamCompare"></div>
+  </div>
+</div>
+
+<!-- P2 异常员工 -->
+<div class="page" id="p2">
+  <div class="sec-hd"><div class="sec-bar"></div><div class="sec-title">异常员工</div><div class="sec-sub">异常类别选择后 HRBP洞察自动更新</div></div>
+  <div style="margin-bottom:10px;display:flex;align-items:center;gap:8px">
+    <span class="apill hi">⬆ 工时过高 Top5</span><span style="font-size:11px;color:var(--muted)">日均排名前5</span>
+  </div>
+  <div class="card" style="margin-bottom:22px">
+    <div class="tbl-wrap"><table><thead><tr><th>排名</th><th>姓名</th><th>日均</th><th>总工时</th><th>出勤天</th><th>最高</th><th>最低</th><th>趋势</th><th style="background:#fffef7;min-width:148px">异常类别</th><th style="background:#fffef7;min-width:120px">备注</th></tr></thead><tbody id="topBody"></tbody></table></div>
+    <div style="padding:12px 18px;border-top:1px solid var(--border)"><div class="summary" id="topSum"></div></div>
+  </div>
+  <div style="margin-bottom:10px;display:flex;align-items:center;gap:8px">
+    <span class="apill lo">⬇ 工时过低 Top5</span><span style="font-size:11px;color:var(--muted)">日均排名后5</span>
+  </div>
+  <div class="card" style="margin-bottom:22px">
+    <div class="tbl-wrap"><table><thead><tr><th>排名</th><th>姓名</th><th>日均</th><th>总工时</th><th>出勤天</th><th>最高</th><th>最低</th><th>趋势</th><th style="background:#fffef7;min-width:148px">异常类别</th><th style="background:#fffef7;min-width:120px">备注</th></tr></thead><tbody id="lowBody"></tbody></table></div>
+    <div style="padding:12px 18px;border-top:1px solid var(--border)"><div class="summary" id="lowSum"></div></div>
+  </div>
+  <div style="margin-bottom:10px;display:flex;align-items:center;gap:8px">
+    <span class="apill time">🕐 上下机时间异常</span>
+    <span style="font-size:11px;color:var(--muted)">工作日未请假 · 上机>9点或下机&lt;18点 · 上机=0不计 · ≥2次才显示</span>
+  </div>
+  <div class="card"><div class="card-bd" id="timeAnomalyContent"></div></div>
+</div>
+
+<!-- P3 加班情况 -->
+<div class="page" id="p3">
+  <div class="sec-hd"><div class="sec-bar"></div><div class="sec-title">加班情况</div><div class="sec-sub" id="p3sub"></div></div>
+  <div id="hdayContent"></div>
+</div>
+
+<!-- P4 员工明细 -->
+<div class="page" id="p4">
+  <div class="sec-hd"><div class="sec-bar"></div><div class="sec-title">员工明细</div></div>
+  <div class="itabs" id="empTabs">
+    <span class="itab active" data-pane="pane-detail">每日工时 &amp; 趋势</span>
+    <span class="itab" data-pane="pane-leave">请假记录</span>
+  </div>
+  <div class="ipane active" id="pane-detail">
+    <div style="font-size:13px;font-weight:700;margin-bottom:10px;display:flex;align-items:center;gap:7px;">
+      <span style="width:4px;height:16px;background:var(--c1);border-radius:2px;display:inline-block;"></span>每日工时明细
+      <span style="font-size:11px;color:var(--muted);font-weight:400;margin-left:4px">含非工作日 · 均值/出勤仅计工作日</span>
+    </div>
+    <div class="search-wrap">
+      <input type="text" class="search-input" id="empSearch" placeholder="搜索员工（不区分大小写）" oninput="filterEmp(this.value)">
+      <button class="search-clear" onclick="clearEmpSearch()">✕ 清除</button>
+      <span style="font-size:11px;color:var(--muted)" id="empSearchInfo"></span>
+    </div>
+    <div style="margin-bottom:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:11px;">
+      <span style="color:var(--muted)">图例：</span>
+      <span style="background:#fff3e0;color:#e65100;padding:2px 8px;border-radius:3px;font-weight:600;">&gt;13h 过高</span>
+      <span style="background:#fce4ec;color:#c62828;padding:2px 8px;border-radius:3px;font-weight:600;">&lt;7h 过低</span>
+      <span style="background:#e0f2fe;color:#0369a1;padding:2px 8px;border-radius:3px;">全天假</span>
+      <span style="background:#f4f4f5;color:#a1a1aa;padding:2px 8px;border-radius:3px;font-style:italic;">半天假★</span>
+      <span style="background:#f8f0ff;color:#7c3aed;padding:2px 8px;border-radius:3px;">非工作日</span>
+      <span style="color:#d4d4d8;padding:2px 8px;">— 无记录</span>
+    </div>
+    <div class="card" style="margin-bottom:22px"><div class="tbl-wrap" style="max-height:480px;overflow:auto;">
+      <table class="sticky-table"><thead style="position:sticky;top:0;z-index:4;"><tr id="empHead"></tr></thead><tbody id="empBody"></tbody></table>
+    </div></div>
+    <div style="font-size:13px;font-weight:700;margin-bottom:10px;display:flex;align-items:center;gap:7px;">
+      <span style="width:4px;height:16px;background:var(--green);border-radius:2px;display:inline-block;"></span>个人趋势
+      <span style="font-size:11px;color:var(--muted);font-weight:400;margin-left:4px">橙实=工作日 · 紫虚=非工作日加班</span>
+    </div>
+    <div class="summary" style="margin-bottom:14px" id="trendPageSum"></div>
+    <div class="person-grid" id="personCards"></div>
+  </div>
+  <div class="ipane" id="pane-leave">
+    <div class="card" id="leaveCard"></div>
+  </div>
+</div>
+
+<!-- P5 HRBP洞察 -->
+<div class="page" id="p5">
+  <div class="sec-hd"><div class="sec-bar"></div><div class="sec-title">HRBP 洞察</div><div class="sec-sub">基于数据自动生成 · 异常员工分类后自动更新</div></div>
+  <div class="insight-grid" id="insightGrid"></div>
+</div>
+
+<!-- P6 PRCM值班运营 -->
+<div class="page" id="p6">
+  <div class="sec-hd"><div class="sec-bar" style="background:var(--teal)"></div><div class="sec-title">PRCM 值班运营</div><div class="sec-sub">仅展示值班人员 · 基于排班表交叉分析</div></div>
+  <div id="dutyContent"></div>
+</div>
+
+</div>
+
+<script>
+// ═══════════════════════════════════════
+// CONSTANTS
+// ═══════════════════════════════════════
+const DOW=['日','一','二','三','四','五','六'];
+const ATYPES=['','工作量较大','工作量较少','工作焦虑较高','工作效率较低','实际投入度较低','实际投入度较高','疑似工时作弊'];
+// schedule name -> work data name mapping
+const DUTY_MAP={'Lydon':'Lydon','Alexis':'Alexis','Terence':'Terence','Lndigo':'Lndigo','Clarisa':'Clarisa','HoHo':'Hoho1','Rico':'Rico','Fannie':'Fannie'};
+// Expected hours range per shift type
+const SHIFT_EXP={白:[7,12],中:[5.5,11],夜:[5,11],休:[0,2.5]};
+
+let RAW=null,G=null,currentDept='Engine&Loan',dateRangeFilter=null;
+const charts={},anomaly={};
+let empFilterVal='';
+
+// ═══════════════════════════════════════
+// UPLOAD
+// ═══════════════════════════════════════
+function showUpload(){document.getElementById('uploadOverlay').classList.remove('hidden');}
+function hideUpload(){document.getElementById('uploadOverlay').classList.add('hidden');}
+const dropBox=document.getElementById('dropBox');
+dropBox.addEventListener('dragover',e=>{e.preventDefault();dropBox.classList.add('drag');});
+dropBox.addEventListener('dragleave',()=>dropBox.classList.remove('drag'));
+dropBox.addEventListener('drop',e=>{e.preventDefault();dropBox.classList.remove('drag');if(e.dataTransfer.files[0])processFile(e.dataTransfer.files[0]);});
+function handleFile(e){if(e.target.files[0])processFile(e.target.files[0]);}
+window.addEventListener('dragover',e=>e.preventDefault());
+window.addEventListener('drop',e=>{e.preventDefault();if(!document.getElementById('uploadOverlay').classList.contains('hidden')&&e.dataTransfer.files[0])processFile(e.dataTransfer.files[0]);});
+function showErr(msg){const el=document.getElementById('uplErr');el.textContent='⚠️ '+msg;el.style.display='block';document.getElementById('uplProg').style.display='none';}
+
+function processFile(file){
+  document.getElementById('uplErr').style.display='none';
+  document.getElementById('uplProg').style.display='block';
+  const reader=new FileReader();
+  reader.onload=ev=>{
+    try{
+      const wb=XLSX.read(ev.target.result,{type:'array',cellDates:false});
+      const sn=wb.SheetNames;
+      const find=(hints,exclude)=>sn.find(s=>hints.some(h=>s.includes(h))&&(!exclude||!exclude.some(x=>s.includes(x))));
+      const elS=find(['Engine','Loan']),feS=find(['FE'],['值班']),prcmS=find(['PRCM'],['值班']),leaveS=find(['请假']),dutyS=find(['值班表']);
+      if(!elS&&!feS&&!prcmS)return showErr('未找到工时Sheet');
+      const j=s=>s?XLSX.utils.sheet_to_json(wb.Sheets[s],{defval:null}):[];
+      RAW=parseAll(j(elS),j(feS),j(prcmS),j(leaveS),dutyS?wb.Sheets[dutyS]:null,file.name);
+      document.getElementById('uplProg').style.display='none';
+      hideUpload();
+      setDept('Engine&Loan',document.querySelector('.dept-btn[data-dept="Engine&Loan"]'));
+    }catch(err){showErr('解析失败：'+err.message);}
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+// ═══════════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════════
+const rnd=(v,d=2)=>Math.round(v*10**d)/10**d;
+const avga=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:0;
+function xName(s){const r=String(s||'').split('-')[0].trim();return r?r[0].toUpperCase()+r.slice(1).toLowerCase():'';}
+function parseDL(raw){const s=String(raw||'').replace(/[^0-9]/g,'').padStart(4,'0');const m=+s.slice(0,2),d=+s.slice(2);if(!m||!d)return null;return`${String(m).padStart(2,'0')}/${String(d).padStart(2,'0')}`;}
+function dlDate(dl,yr=2026){if(!dl)return null;const[m,d]=dl.split('/').map(Number);return new Date(yr,m-1,d);}
+function getDOW(dl){const dt=dlDate(dl);return dt?'周'+DOW[dt.getDay()]:'';}
+function isWE(dl){const dt=dlDate(dl);return dt?(dt.getDay()===0||dt.getDay()===6):false;}
+function dlISO(dl){const dt=dlDate(dl);if(!dt)return'';return`${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;}
+function classifyLD(s){if(s.includes('PRCM'))return'PRCM';if(s.includes('Engine')||s.includes('Loan'))return'EL';if(s.includes('FE'))return'FE';return'other';}
+function classifySub(s){if(s.includes('Engine'))return'Engine';if(s.includes('Loan'))return'Loan';return'other';}
+
+// ═══════════════════════════════════════
+// PARSE DUTY SCHEDULE
+// ═══════════════════════════════════════
+function parseDutySched(sheet){
+  if(!sheet)return{};
+  const rows=XLSX.utils.sheet_to_json(sheet,{header:1,defval:null});
+  const sched={};
+  for(let i=2;i<rows.length;i++){
+    const row=rows[i];
+    const name=String(row[0]||'').trim();
+    if(!name||name==='null'||name.includes('值班')||name.includes('班：')||name.includes('eg：'))break;
+    sched[name]={};
+    for(let d=1;d<=31;d++){const sh=String(row[d]||'').trim();if(sh&&sh!=='null')sched[name][d]=sh;}
+  }
+  return sched;
+}
+
+// ═══════════════════════════════════════
+// PARSE ALL DATA
+// ═══════════════════════════════════════
+function parseAll(wsEL,wsFE,wsPRCM,wsLeave,dutySheet,filename){
+  const dutySched=parseDutySched(dutySheet);
+  const dutyWorkNamesLow=new Set(Object.values(DUTY_MAP).map(n=>n.toLowerCase()));
+
+  // Build leave dates
+  const leaveDates={};
+  const lrByDept={EL:[],PRCM:[],FE:[]};
+  wsLeave.forEach(row=>{
+    const uid=String(row['user_id']||'');
+    const name=xName(uid.split('-')[0]);
+    if(!name||name.toLowerCase()==='wei')return;
+    const dept=classifyLD(String(row['部门']||''));
+    const lt=String(row['leave_type']||'').replace(/^-/,'');
+    const intv=parseFloat(row['interval']||0)||0;
+    try{
+      const ah=dt=>{const d=new Date(dt);d.setHours(d.getHours()+8);return d;};
+      const st=ah(row['start_time']),et=ah(row['end_time']);
+      const fmt=d=>`${String(d.getMonth()+1).padStart(2,'0')}/${String(d.getDate()).padStart(2,'0')}`;
+      const stStr=st.toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+      const etStr=et.toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+      if(!leaveDates[name])leaveDates[name]={};
+      if(intv<=0.5){const dl=fmt(st);leaveDates[name][dl]=(leaveDates[name][dl]||0)+intv;}
+      else{
+        const cur=new Date(st.getFullYear(),st.getMonth(),st.getDate());
+        const end=new Date(et.getFullYear(),et.getMonth(),et.getDate());
+        while(cur<end){const dl=fmt(cur);leaveDates[name][dl]=(leaveDates[name][dl]||0)+1;cur.setDate(cur.getDate()+1);}
+      }
+      const lr={name,type:lt,days:intv,start:stStr,end:etStr};
+      if(dept==='PRCM')lrByDept.PRCM.push(lr);
+      else if(dept==='FE')lrByDept.FE.push(lr);
+      else lrByDept.EL.push(lr);
+    }catch(e){}
+  });
+
+  function parseWS(ws){
+    return ws.map(row=>{
+      const name=xName(String(row['用户']||'').split('-')[0]);
+      if(!name||name.toLowerCase()==='wei')return null;
+      const dl=parseDL(row['天']);if(!dl)return null;
+      const isHol=String(row['work_day_flag']||'').includes('非');
+      const hours=parseFloat(row['净活动时长']||0)||0;
+      const loginH=parseFloat(row['上机时间']||0)||0;
+      const logoutH=parseFloat(row['下机时间']||0)||0;
+      const deptRaw=String(row['部门']||'');
+      const li=(!isHol&&leaveDates[name])?leaveDates[name][dl]||0:0;
+      return{name,dl,isHol,hours,loginH,logoutH,leaveInt:li,isFullLeave:li>=1,isHalfLeave:li>0&&li<1,sub:classifySub(deptRaw)};
+    }).filter(Boolean);
+  }
+
+  const elR=parseWS(wsEL),feR=parseWS(wsFE);
+  const prcmAll=parseWS(wsPRCM);
+  const prcmReg=prcmAll.filter(r=>!dutyWorkNamesLow.has(r.name.toLowerCase()));
+  const prcmDuty=prcmAll.filter(r=>dutyWorkNamesLow.has(r.name.toLowerCase()));
+
+  function buildDS(rows,leaveRows){
+    const wdR=rows.filter(r=>!r.isHol);
+    const allWD=[...new Set(wdR.map(r=>r.dl))].sort();
+    const allD=[...new Set(rows.map(r=>r.dl))].sort();
+    const pm={};
+    wdR.forEach(r=>{
+      if(!pm[r.name])pm[r.name]={name:r.name,ah:[],dm:{},dw:0,sub:r.sub};
+      const p=pm[r.name];
+      p.dm[r.dl]={h:rnd(r.hours,2),isFullLeave:r.isFullLeave,isHalfLeave:r.isHalfLeave,loginH:r.loginH,logoutH:r.logoutH};
+      if(!r.isFullLeave){p.ah.push(r.hours);p.dw+=r.isHalfLeave?0.5:1;}
+    });
+    rows.filter(r=>r.isHol).forEach(r=>{
+      if(!pm[r.name])return;
+      const p=pm[r.name];
+      if(!p.dm[r.dl])p.dm[r.dl]={h:rnd(r.hours,2),isWeekend:true,loginH:r.loginH,logoutH:r.logoutH};
+    });
+    const persons=Object.values(pm).map(p=>{
+      const wt=p.dw||1,tot=rnd(p.ah.reduce((a,b)=>a+b,0),1);
+      return{...p,avg:rnd(tot/wt,2),total:tot,max:p.ah.length?rnd(Math.max(...p.ah),2):0,min:p.ah.length?rnd(Math.min(...p.ah),2):0,attendDays:rnd(wt,1),
+        trend:allWD.map(d=>rnd(p.dm[d]?.h||0,2)),allDates:allD};
+    }).sort((a,b)=>b.avg-a.avg);
+    const dailyTeam=allWD.map(d=>{
+      const hs=wdR.filter(r=>r.dl===d&&!r.isFullLeave).map(r=>r.hours);
+      return{date:d,avg:rnd(hs.length?avga(hs):0,2),count:hs.length};
+    });
+    const hdM={};rows.filter(r=>r.isHol).forEach(r=>{if(!hdM[r.dl])hdM[r.dl]=[];hdM[r.dl].push({name:r.name,h:rnd(r.hours,2)});});
+    const holiday=Object.entries(hdM).sort().map(([d,ps])=>{
+      const ac=ps.filter(p=>p.h>0.05);
+      return{date:d,count:ac.length,total:rnd(ac.reduce((s,p)=>s+p.h,0),2),avg:rnd(ac.length?avga(ac.map(p=>p.h)):0,2),persons:[...ac].sort((a,b)=>b.h-a.h)};
+    });
+    // Time anomalies
+    const ta=[];
+    wdR.forEach(r=>{
+      if(r.isFullLeave)return;
+      const lA=r.loginH>0&&r.loginH>9,oA=r.logoutH>0&&r.logoutH<18;
+      if(lA||oA){
+        const types=[];
+        if(lA)types.push(`晚上机 ${r.loginH}点`);
+        if(oA)types.push(`早下机 ${r.logoutH}点`);
+        ta.push({name:r.name,dl:r.dl,loginH:r.loginH,logoutH:r.logoutH,hours:rnd(r.hours,2),types});
+      }
+    });
+    ta.sort((a,b)=>a.dl.localeCompare(b.dl)||a.name.localeCompare(b.name));
+    return{persons,dailyTeam,holiday,leaveRows,allWDates:allWD,allDates:allD,teamAvg:persons.length?rnd(avga(persons.map(p=>p.avg)),2):0,timeAnom:ta};
+  }
+
+  const elData=buildDS(elR,lrByDept.EL);
+  const feData=buildDS(feR,lrByDept.FE);
+  const prcmData=buildDS(prcmReg,lrByDept.PRCM);
+  elData.subEng=buildDS(elR.filter(r=>r.sub==='Engine'),[]);
+  elData.subLoan=buildDS(elR.filter(r=>r.sub==='Loan'),[]);
+  const dutyData=buildDutyData(prcmDuty,dutySched);
+  return{EL:elData,FE:feData,PRCM:prcmData,dutyData,filename:filename.replace(/\.[^.]+$/,'')};
+}
+
+// ═══════════════════════════════════════
+// DUTY ANALYSIS
+// ═══════════════════════════════════════
+function buildDutyData(dutyRows,sched){
+  const w2s={};
+  Object.entries(DUTY_MAP).forEach(([s,w])=>w2s[w.toLowerCase()]=s);
+  const byPerson={};
+  dutyRows.forEach(r=>{if(!byPerson[r.name])byPerson[r.name]=[];byPerson[r.name].push(r);});
+  return Object.entries(byPerson).map(([name,rows])=>{
+    const sName=w2s[name.toLowerCase()]||name;
+    const ps=sched[sName]||{};
+    const sc={白:0,中:0,夜:0,休:0};
+    let worked=0,off=0,totH=0;
+    const anomRecs=[];
+    const records=rows.map(r=>{
+      const day=parseInt(r.dl.split('/')[1]);
+      const shift=ps[day]||null;
+      if(shift)sc[shift]=(sc[shift]||0)+1;
+      const h=rnd(r.hours,2);
+      const[lo,hi]=shift?SHIFT_EXP[shift]:[0,99];
+      const isAnom=shift&&(h<lo||h>hi);
+      const anomNote=[];
+      if(isAnom){if(h<lo)anomNote.push(`偏低${h}h(≥${lo}h)`);if(h>hi)anomNote.push(`偏高${h}h(≤${hi}h)`);}
+      if(shift!=='休'){worked++;totH+=h;}else off++;
+      if(isAnom)anomRecs.push({dl:r.dl,day,shift,h,anomNote,loginH:r.loginH,logoutH:r.logoutH});
+      return{dl:r.dl,day,shift,h,isHol:r.isHol,isAnom,anomNote};
+    });
+    anomRecs.sort((a,b)=>a.dl.localeCompare(b.dl));
+    return{name,sName,records,worked,off,anomCount:anomRecs.length,avgH:worked?rnd(totH/worked,2):0,totalH:rnd(totH,1),sc,anomRecs};
+  }).sort((a,b)=>a.name.localeCompare(b.name));
+}
+
+// ═══════════════════════════════════════
+// FILTERS
+// ═══════════════════════════════════════
+function setDept(dept,btn){
+  currentDept=dept;
+  document.querySelectorAll('.dept-btn').forEach(b=>b.classList.toggle('active',b.dataset.dept===dept));
+  document.getElementById('dutyNavBtn').style.display=dept==='PRCM'?'flex':'none';
+  if(dept!=='PRCM'){const cur=document.querySelector('.nav-btn.active');if(cur&&cur.dataset.p==='p6')switchPage('p1');}
+  if(RAW){
+    const k=dept==='Engine&Loan'?'EL':dept==='FE'?'FE':'PRCM';
+    const src=RAW[k];
+    if(src?.allWDates.length){
+      document.getElementById('dateStart').value=dlISO(src.allWDates[0]);
+      document.getElementById('dateEnd').value=dlISO(src.allWDates[src.allWDates.length-1]);
+      dateRangeFilter=null;
+    }
+  }
+  applyAndRender();
+}
+
+function applyDateFilter(){
+  const s=document.getElementById('dateStart').value,e=document.getElementById('dateEnd').value;
+  if(s&&e){const md=iso=>{const[,m,d]=iso.split('-');return`${m}/${d}`;};dateRangeFilter={start:md(s),end:md(e)};}
+  else dateRangeFilter=null;
+  applyAndRender();
+}
+
+function applyAndRender(){
+  if(!RAW)return;
+  const k=currentDept==='Engine&Loan'?'EL':currentDept==='FE'?'FE':'PRCM';
+  const src=RAW[k];
+  G=filterByDate(src,dateRangeFilter);
+  if(currentDept==='Engine&Loan'){G.subEng=filterByDate(src.subEng,dateRangeFilter);G.subLoan=filterByDate(src.subLoan,dateRangeFilter);}
+  renderAll();
+}
+
+function filterByDate(src,f){
+  if(!f)return src;
+  const{start:s,end:e}=f;
+  const inR=dl=>dl>=s&&dl<=e;
+  const allWDates=src.allWDates.filter(inR);
+  const allDates=(src.allDates||src.allWDates).filter(inR);
+  const persons=src.persons.map(p=>{
+    const ad=allWDates.filter(d=>p.dm[d]&&!p.dm[d].isWeekend&&!p.dm[d].isFullLeave);
+    const ah=ad.map(d=>p.dm[d].h);
+    const wt=ad.reduce((s,d)=>s+(p.dm[d]?.isHalfLeave?.5:1),0)||1;
+    const tot=rnd(ah.reduce((a,b)=>a+b,0),1);
+    return{...p,ah,avg:ah.length?rnd(tot/wt,2):0,total:tot,max:ah.length?rnd(Math.max(...ah),2):0,min:ah.length?rnd(Math.min(...ah),2):0,attendDays:rnd(wt,1),
+      trend:allWDates.map(d=>rnd(p.dm[d]?.h||0,2)),allDates};
+  }).sort((a,b)=>b.avg-a.avg);
+  return{...src,persons,dailyTeam:src.dailyTeam.filter(d=>inR(d.date)),holiday:src.holiday.filter(d=>inR(d.date)),allWDates,allDates,
+    teamAvg:persons.length?rnd(avga(persons.map(p=>p.avg)),2):0,timeAnom:(src.timeAnom||[]).filter(t=>inR(t.dl))};
+}
+
+// ═══════════════════════════════════════
+// RENDER ALL
+// ═══════════════════════════════════════
+function renderAll(){
+  if(!G)return;
+  const dr=G.allWDates.length?G.allWDates[0]+' ~ '+G.allWDates[G.allWDates.length-1]:'—';
+  const deptLabel=currentDept==='Engine&Loan'?'Engine & Loan':currentDept;
+  document.getElementById('tbMeta').textContent=`${deptLabel} · ${dr} · ${G.persons.length}人`;
+  document.getElementById('p1sub').textContent=`${dr} · ${G.allWDates.length}个工作日 · ${G.persons.length}人`;
+  renderP1();renderP2();renderP3();renderP4();renderP5();
+  if(currentDept==='PRCM'&&RAW?.dutyData)renderP6();
+}
+
+// ═══════════════════════════════════════
+// P1
+// ═══════════════════════════════════════
+function rankBarsHTML(persons,teamAvg,color){
+  const maxA=persons.length?persons[0].avg:1;
+  return persons.map(p=>`<div class="rb-wrap">
+    <span class="rb-name" title="${p.name}">${p.name}</span>
+    <div class="rb-bg"><div class="rb-fill" style="width:${maxA?(p.avg/maxA*100).toFixed(0):0}%;background:${p.avg>13?'#f97316':p.avg<9?'#ef4444':color}"></div></div>
+    <span class="rb-val" style="color:${p.avg>13?'#f97316':p.avg<9?'#ef4444':color}">${p.avg}h</span>
+  </div>`).join('');
+}
+
+function tcCard(teamName,data,color){
+  const mx=data.persons.length?data.persons[0].avg:0,mn=data.persons.length?data.persons[data.persons.length-1].avg:0;
+  const tot=rnd(data.persons.reduce((s,p)=>s+p.total,0),0);
+  return`<div class="tc-card">
+    <div class="tc-header"><div class="tc-dot" style="background:${color}"></div><div class="tc-name">${teamName} 团队</div><div class="tc-count">${data.persons.length}人</div></div>
+    <div class="tc-kpis">
+      <div class="tc-kpi"><div class="tc-kpi-val" style="color:${color}">${data.teamAvg}h</div><div class="tc-kpi-lbl">日均（出勤）</div></div>
+      <div class="tc-kpi"><div class="tc-kpi-val" style="color:#f97316">${mx}h</div><div class="tc-kpi-lbl">最高均值</div></div>
+      <div class="tc-kpi"><div class="tc-kpi-val" style="color:${mn<9?'#ef4444':'#16a34a'}">${mn}h</div><div class="tc-kpi-lbl">最低均值</div></div>
+      <div class="tc-kpi"><div class="tc-kpi-val" style="color:var(--ink2)">${tot}h</div><div class="tc-kpi-lbl">总工时</div></div>
+    </div>
+    <div class="tc-rank-title">成员出勤工时排序</div>
+    <div>${rankBarsHTML(data.persons,data.teamAvg,color)}</div>
+  </div>`;
+}
+
+function renderP1(){
+  if(!G)return;
+  const deptLabel=currentDept==='Engine&Loan'?'Engine & Loan':currentDept;
+  const allH=G.persons.flatMap(p=>p.ah||p.trend.filter(h=>h>0));
+  const overP=G.persons.filter(p=>p.avg>13);
+  const ta=G.teamAvg,mk=i=>G.persons[i];
+  document.getElementById('kpiRow').innerHTML=[
+    {c:'c2',l:'统计人数',v:G.persons.length+'人',s:deptLabel},
+    {c:'c1',l:'团队日均工时',v:ta+'h',s:'已排除请假日'},
+    {c:'red',l:'过载员工',v:overP.length+'人',s:'日均>13h'},
+    {c:'green',l:'最高均值',v:mk(0)?mk(0).avg+'h':'—',s:mk(0)?mk(0).name:'—'},
+    {c:'purple',l:'最低均值',v:G.persons.length?mk(G.persons.length-1).avg+'h':'—',s:G.persons.length?mk(G.persons.length-1).name:'—'},
+  ].map(k=>`<div class="kpi ${k.c}"><div class="kpi-lbl">${k.l}</div><div class="kpi-val">${k.v}</div><div class="kpi-sub">${k.s}</div></div>`).join('');
+
+  const bins=[[0,7,'<7h','#ef4444'],[7,9,'7-9h','#f59e0b'],[9,11,'9-11h','#22c55e'],[11,13,'11-13h','#f97316'],[13,99,'>13h','#9f1239']];
+  const dd=bins.map(([lo,hi])=>allH.filter(h=>h>=lo&&h<hi).length);
+  if(charts.dist)charts.dist.destroy();
+  charts.dist=new Chart(document.getElementById('distChart'),{type:'bar',data:{labels:bins.map(b=>b[2]),datasets:[{data:dd,backgroundColor:bins.map(b=>b[3]+'cc'),borderRadius:5,borderWidth:0}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{grid:{color:'#f4f4f5'},ticks:{font:{size:10}}},x:{grid:{display:false},ticks:{font:{size:10}}}}}});
+  document.getElementById('distNote').textContent='共'+allH.length+'条出勤记录';
+  document.getElementById('distSum').innerHTML=`工时集中在 <strong>9–13h</strong>，>13h过载 ${dd[4]} 条，<7h低工时 ${dd[0]} 条。`;
+
+  if(currentDept==='Engine&Loan'){
+    document.getElementById('p1DistRow').style.gridTemplateColumns='1fr';
+    document.getElementById('rankCard').style.display='none';
+    document.getElementById('subTeamSection').style.display='block';
+    document.getElementById('teamCompare').innerHTML=tcCard('Engine',G.subEng,'#0ea5e9')+tcCard('Loan',G.subLoan,'#8b5cf6');
+  }else{
+    document.getElementById('p1DistRow').style.gridTemplateColumns='1fr 1fr';
+    document.getElementById('rankCard').style.display='';
+    document.getElementById('subTeamSection').style.display='none';
+    document.getElementById('rankBars').innerHTML=rankBarsHTML(G.persons,ta,'#0ea5e9');
+  }
+}
+
+// ═══════════════════════════════════════
+// P2
+// ═══════════════════════════════════════
+function buildARow(p,rank,color){
+  const maxH=G.persons.length?Math.max(...G.persons.map(x=>x.max)):1;
+  const bars=(p.trend||[]).map(h=>{
+    if(!h)return`<div class="mini-bar" style="flex:1;background:#f4f4f5;height:3px"></div>`;
+    return`<div class="mini-bar" style="height:${Math.max(3,(h/maxH)*30)}px;background:${h>13?'#f97316':h<7?'#ef4444':'#0ea5e9'}" title="${h}h"></div>`;
+  }).join('');
+  const prev=anomaly[p.name]||{};
+  return`<tr>
+    <td><span style="font-family:'DM Mono';font-weight:700;color:${color}">#${rank}</span></td>
+    <td style="font-weight:700">${p.name}</td>
+    <td class="num" style="font-weight:700;color:${color};font-size:13px">${p.avg}h</td>
+    <td class="num">${p.total}h</td><td class="num" style="text-align:center">${p.attendDays}天</td>
+    <td class="num" style="color:#f97316">${p.max}h</td>
+    <td class="num" style="color:${p.min<7?'#ef4444':'inherit'}">${p.min}h</td>
+    <td><div class="mini-bars">${bars}</div></td>
+    <td><select class="asel${prev.atype?' picked':''}" id="sel_${p.name}" onchange="onAtype('${p.name}',this)">
+      ${ATYPES.map(t=>`<option value="${t}"${prev.atype===t?' selected':''}>${t||'— 请选择 —'}</option>`).join('')}
+    </select></td>
+    <td class="editable" contenteditable="true" spellcheck="false" onblur="onNote('${p.name}',this)">${prev.note||''}</td>
+  </tr>`;
+}
+function onAtype(n,s){if(!anomaly[n])anomaly[n]={atype:'',note:''};anomaly[n].atype=s.value;s.className=s.value?'asel picked':'asel';renderP5();}
+function onNote(n,el){if(!anomaly[n])anomaly[n]={atype:'',note:''};anomaly[n].note=el.textContent.trim();}
+
+function renderP2(){
+  if(!G)return;
+  const top5=G.persons.slice(0,5),bot5=[...G.persons].sort((a,b)=>a.avg-b.avg).slice(0,5);
+  document.getElementById('topBody').innerHTML=top5.map((p,i)=>buildARow(p,i+1,'#f97316')).join('');
+  document.getElementById('lowBody').innerHTML=bot5.map((p,i)=>buildARow(p,i+1,'#ef4444')).join('');
+  document.getElementById('topSum').innerHTML=top5.length?`工时最高 <strong>${top5[0].name}（${top5[0].avg}h）</strong>，最高单日 ${top5[0].max}h。`:'—';
+  document.getElementById('lowSum').innerHTML=bot5.length?`工时最低 <strong>${bot5[0].name}（${bot5[0].avg}h）</strong>，建议核实请假及实际出勤。`:'—';
+
+  // Time anomaly grouped by person, >=2 occurrences
+  const ta=G.timeAnom||[];
+  const byP={};ta.forEach(t=>{if(!byP[t.name])byP[t.name]=[];byP[t.name].push(t);});
+  const filtered=Object.entries(byP).filter(([,v])=>v.length>=2).sort((a,b)=>b[1].length-a[1].length);
+  if(filtered.length){
+    document.getElementById('timeAnomalyContent').innerHTML=filtered.map(([name,recs])=>{
+      const lI=recs.filter(r=>r.loginH>9&&r.loginH>0).length,eO=recs.filter(r=>r.logoutH>0&&r.logoutH<18).length;
+      const tags=[lI?`<span class="badge orange">晚上机×${lI}</span>`:'',eO?`<span class="badge purple">早下机×${eO}</span>`:''].filter(Boolean).join(' ');
+      const items=recs.map(r=>`<div style="background:#fff;border:1px solid var(--border);border-radius:7px;padding:5px 10px;font-size:11px;display:inline-flex;gap:8px;align-items:center;margin:3px;">
+        <span style="color:var(--muted)">${r.dl} ${getDOW(r.dl)}</span>
+        ${r.loginH>9&&r.loginH>0?`<span style="color:#f97316">上机${r.loginH}点</span>`:''}
+        ${r.logoutH>0&&r.logoutH<18?`<span style="color:#8b5cf6">下机${r.logoutH}点</span>`:''}
+        <span style="color:var(--muted)">${r.hours}h</span>
+      </div>`).join('');
+      return`<div style="margin-bottom:14px;padding:14px 16px;background:#fafafa;border-radius:10px;border:1px solid var(--border);">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+          <span style="font-weight:700;font-size:13px">${name}</span>${tags}
+          <span style="font-size:11px;color:var(--muted)">共 ${recs.length} 次</span>
+        </div>
+        <div>${items}</div>
+      </div>`;
+    }).join('');
+  }else{
+    document.getElementById('timeAnomalyContent').innerHTML=`<div style="text-align:center;color:var(--muted);padding:24px;font-size:12px">✅ 本期无连续上下机异常（单次不计）</div>`;
+  }
+}
+
+// ═══════════════════════════════════════
+// P3
+// ═══════════════════════════════════════
+function renderP3(){
+  if(!G)return;
+  const totH=rnd(G.holiday.reduce((s,d)=>s+d.total,0),1);
+  document.getElementById('p3sub').textContent=G.holiday.length?`${G.holiday.length}个非工作日有出勤，累计 ${totH}h`:'本期无非工作日出勤';
+  if(!G.holiday.length){document.getElementById('hdayContent').innerHTML=`<div style="background:var(--greenl);border:1px solid #bbf7d0;border-radius:9px;padding:20px;text-align:center;color:var(--green);font-size:13px;font-weight:600;">✅ 本期无非工作日出勤记录，加班合规良好。</div>`;return;}
+  const em={};G.holiday.forEach(d=>d.persons.forEach(p=>{if(!em[p.name])em[p.name]=[];em[p.name].push({date:d.date,h:p.h});}));
+  const es=Object.entries(em).sort((a,b)=>b[1].reduce((s,x)=>s+x.h,0)-a[1].reduce((s,x)=>s+x.h,0));
+  let html=`<div style="background:#fffbeb;border:1px solid #fcd34d;border-radius:9px;padding:12px 15px;margin-bottom:16px;font-size:12px;color:#92400e;">⚠️ 共 <strong>${G.holiday.length} 个非工作日</strong>有员工出勤，累计 <strong>${totH}h</strong>，请核实加班申请。</div>`;
+  html+=`<div class="card"><div class="card-hd"><span class="card-title">员工加班明细</span><span class="card-note">按总加班时长降序</span></div>
+  <div class="tbl-wrap"><table><thead><tr><th>姓名</th><th>加班天数</th><th>累计工时</th><th>各日明细</th></tr></thead><tbody>`;
+  es.forEach(([name,days])=>{
+    const t2=rnd(days.reduce((s,x)=>s+x.h,0),1);
+    const chips=days.map(x=>`<span class="hchip">${x.date} ${getDOW(x.date)} <span style="color:#d97706">${x.h}h</span></span>`).join('');
+    html+=`<tr><td style="font-weight:700">${name}</td><td class="num">${days.length}天</td><td class="num" style="color:#d97706;font-weight:700">${t2}h</td><td>${chips}</td></tr>`;
+  });
+  if(!es.length)html+=`<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:16px">暂无记录</td></tr>`;
+  html+=`</tbody></table></div></div>`;
+  document.getElementById('hdayContent').innerHTML=html;
+}
+
+// ═══════════════════════════════════════
+// P4
+// ═══════════════════════════════════════
+function filterEmp(v){empFilterVal=v.toLowerCase();applyEmpFilter();}
+function clearEmpSearch(){empFilterVal='';document.getElementById('empSearch').value='';applyEmpFilter();}
+function applyEmpFilter(){
+  let vis=0;
+  document.querySelectorAll('#empBody tr').forEach(tr=>{const show=!empFilterVal||(tr.dataset.name||'').includes(empFilterVal);tr.style.display=show?'':'none';if(show)vis++;});
+  document.getElementById('empSearchInfo').textContent=empFilterVal?`显示 ${vis} 人`:'';
+  document.querySelectorAll('#personCards .pc').forEach(c=>{c.style.display=(!empFilterVal||(c.dataset.name||'').includes(empFilterVal))?'':'none';});
+}
+
+function renderP4(){
+  if(!G)return;
+  document.getElementById('leaveCard').innerHTML=G.leaveRows.length
+    ?`<div class="tbl-wrap"><table><thead><tr><th>姓名</th><th>假期类型</th><th>天数</th><th>开始（北京时间）</th><th>结束（北京时间）</th></tr></thead><tbody>`+
+      G.leaveRows.map(l=>`<tr><td style="font-weight:700">${l.name}</td><td><span class="ltag">${l.type}</span></td><td class="num">${l.days}天</td><td class="num">${l.start}</td><td class="num">${l.end}</td></tr>`).join('')+`</tbody></table></div>`
+    :`<div style="padding:16px;color:var(--muted);font-size:12px">本期无请假记录</div>`;
+
+  const allDates=G.allDates||G.allWDates;
+  const wdSet=new Set(G.allWDates);
+  document.getElementById('empHead').innerHTML=
+    `<th class="sticky-col-1" style="z-index:3">姓名</th>`+
+    `<th class="sticky-col-2" style="z-index:3">日均</th>`+
+    `<th style="min-width:44px">出勤天</th><th style="min-width:40px">最高</th><th style="min-width:40px">最低</th>`+
+    allDates.map(d=>`<th style="min-width:52px"><div class="date-hd"><span class="date-num">${d}</span><span class="date-dow${!wdSet.has(d)?' wkend':''}">${wdSet.has(d)?getDOW(d):'非工作日'}</span></div></th>`).join('');
+
+  document.getElementById('empBody').innerHTML=G.persons.map(p=>{
+    const ac=p.avg>13?'#f97316':p.avg<9?'#ef4444':'#16a34a';
+    const cells=allDates.map(d=>{
+      const rec=p.dm[d];
+      if(!rec)return`<td><span class="dc dc-absent">—</span></td>`;
+      if(rec.isWeekend)return`<td><span class="dc dc-weekend">${rec.h>0.05?rec.h+'h':'休'}</span></td>`;
+      if(rec.isFullLeave)return`<td><span class="dc dc-fleave">全假</span></td>`;
+      if(rec.isHalfLeave)return`<td><span class="dc dc-leave">${rec.h}★</span></td>`;
+      return`<td><span class="dc ${rec.h>13?'dc-high':rec.h<7?'dc-low':'dc-norm'}">${rec.h}</span></td>`;
+    }).join('');
+    return`<tr data-name="${p.name.toLowerCase()}">
+      <td class="sticky-col-1" style="font-weight:700;white-space:nowrap">${p.name}</td>
+      <td class="sticky-col-2 num" style="font-weight:700;color:${ac}">${p.avg}h</td>
+      <td class="num" style="text-align:center">${p.attendDays}</td>
+      <td class="num" style="color:#f97316">${p.max}h</td>
+      <td class="num" style="color:${p.min<7?'#ef4444':'inherit'}">${p.min}h</td>${cells}</tr>`;
+  }).join('');
+
+  document.getElementById('trendPageSum').innerHTML=`<span style="color:#f97316">橙实线</span>=工作日，<span style="color:#8b5cf6">紫虚线</span>=非工作日，<span style="color:#ef4444">●</span>=&lt;7h，<span style="color:#f97316">●</span>=>13h`;
+  const maxH=G.persons.length?Math.max(...G.persons.map(x=>x.max)):24;
+  document.getElementById('personCards').innerHTML=G.persons.map(p=>{
+    const ov=p.trend.filter(h=>h>13).length,un=p.trend.filter(h=>h>0&&h<7).length;
+    const bgs=[ov?`<span class="badge orange">${ov}天>13h</span>`:'',un?`<span class="badge red">${un}天<7h</span>`:''].filter(Boolean).join(' ')||'<span class="badge green">正常</span>';
+    return`<div class="pc" data-name="${p.name.toLowerCase()}">
+      <div class="pc-name">${p.name} ${bgs}</div>
+      <div class="pc-meta">日均 <strong>${p.avg}h</strong> · 出勤 ${p.attendDays}天 · 最高 ${p.max}h</div>
+      <div class="chart-wrap" style="height:100px"><canvas id="pc_${p.name}"></canvas></div></div>`;
+  }).join('');
+
+  requestAnimationFrame(()=>{
+    G.persons.forEach(p=>{
+      const el=document.getElementById(`pc_${p.name}`);
+      if(!el)return;
+      if(charts[`pc_${p.name}`])charts[`pc_${p.name}`].destroy();
+      const labels=G.allDates||G.allWDates;
+      charts[`pc_${p.name}`]=new Chart(el,{type:'line',data:{labels,datasets:[
+        {label:'工作日',data:labels.map(d=>wdSet.has(d)?(p.dm[d]?.h||null):null),
+          borderColor:'#f97316',backgroundColor:'rgba(249,115,22,.06)',borderWidth:2,pointRadius:3,
+          pointBackgroundColor:labels.map(d=>{const h=p.dm[d]?.h||0;return h>13?'#f97316':h>0&&h<7?'#ef4444':'#f97316';}),
+          fill:true,tension:.3,spanGaps:false},
+        {label:'非工作日',data:labels.map(d=>!wdSet.has(d)?(p.dm[d]?.h||null):null),
+          borderColor:'#8b5cf6',backgroundColor:'transparent',borderWidth:1.5,borderDash:[4,3],
+          pointRadius:3,pointBackgroundColor:'#8b5cf6',fill:false,tension:.3,spanGaps:false}
+      ]},options:{responsive:true,maintainAspectRatio:false,
+        plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>` ${c.raw}h`}}},
+        scales:{y:{min:0,max:Math.min(maxH+2,25),grid:{color:'#f4f4f5'},ticks:{callback:v=>v+'h',font:{size:9},maxTicksLimit:4}},
+        x:{grid:{display:false},ticks:{font:{size:9},maxTicksLimit:8}}}}});
+    });
+    applyEmpFilter();
+  });
+}
+
+// ═══════════════════════════════════════
+// P5
+// ═══════════════════════════════════════
+function renderP5(){
+  if(!G)return;
+  const deptLabel=currentDept==='Engine&Loan'?'Engine & Loan':currentDept;
+  const ta=G.teamAvg,overP=G.persons.filter(p=>p.avg>13),lowP=G.persons.filter(p=>p.avg<9);
+  const totHH=rnd(G.holiday.reduce((s,d)=>s+d.total,0),1);
+  const hpM={};G.holiday.forEach(d=>d.persons.forEach(p=>{if(!hpM[p.name])hpM[p.name]=0;hpM[p.name]+=p.h;}));
+  const topHp=Object.entries(hpM).sort((a,b)=>b[1]-a[1])[0];
+  const hV=G.persons.filter(p=>{const vs=(p.trend||[]).filter(h=>h>0);if(vs.length<3)return false;const m=avga(vs);return Math.sqrt(avga(vs.map(h=>(h-m)**2)))>3;});
+  const taArr=G.timeAnom||[];const byP2={};taArr.forEach(t=>{if(!byP2[t.name])byP2[t.name]=[];byP2[t.name].push(t);});
+  const tAP=Object.entries(byP2).filter(([,v])=>v.length>=2).map(([n])=>n);
+  const AH={'工作量较大':'建议与TL评估任务拆解，防止过载。','工作焦虑较高':'建议安排1:1了解心理状态。','实际投入度较高':'高投入认可，关注可持续性。','疑似工时作弊':'需结合产出交叉验证。'};
+  const AL={'工作量较少':'建议与Leader沟通任务分配。','工作效率较低':'建议了解工作方式，评估是否需要技能提升。','实际投入度较低':'建议尽快安排谈话。','疑似工时作弊':'排查打卡异常。'};
+  const ins=[];
+  if(overP.length){let b=`<strong>${overP.map(p=>p.name).join('、')}</strong> 日均超13h。`;overP.forEach(p=>{const s=anomaly[p.name];if(s?.atype)b+=` ${p.name}「${s.atype}」：${AH[s.atype]||''}`;});ins.push({c:'orange',tag:'过载风险',title:`${overP.length}名员工日均>13h`,body:b});}
+  if(lowP.length){let b=`<strong>${lowP.map(p=>p.name).join('、')}</strong> 日均低于9h。`;lowP.forEach(p=>{const s=anomaly[p.name];if(s?.atype)b+=` ${p.name}「${s.atype}」：${AL[s.atype]||''}`;});ins.push({c:'red',tag:'低工时预警',title:`${lowP.length}名员工出勤日均<9h`,body:b});}
+  if(G.holiday.length)ins.push({c:'amber',tag:'加班合规',title:`${G.holiday.length}个非工作日共 ${totHH}h`,body:topHp?`累计加班最多：<strong>${topHp[0]}（${rnd(topHp[1],1)}h）</strong>，建议核实加班审批及补休安排。`:'建议核实加班申请记录。'});
+  if(G.leaveRows.length)ins.push({c:'blue',tag:'请假核对',title:`${G.leaveRows.length}条请假已排除出均值`,body:G.leaveRows.map(l=>`<strong>${l.name}</strong>：${l.type} ${l.days}天`).join('；')+'。'});
+  if(tAP.length){const lA=taArr.filter(t=>t.loginH>9&&t.loginH>0).length,eO=taArr.filter(t=>t.logoutH>0&&t.logoutH<18).length;ins.push({c:'purple',tag:'上下机异常',title:`${tAP.length}名员工有≥2次时间异常`,body:`晚上机 <strong>${lA}条</strong>，早下机 <strong>${eO}条</strong>，涉及 <strong>${tAP.join('、')}</strong>。`});}
+  if(hV.length)ins.push({c:'purple',tag:'工时波动',title:`${hV.length}名员工波动大（SD>3h）`,body:`<strong>${hV.map(p=>p.name).join('、')}</strong> 工时起伏明显，可能存在项目冲刺或节奏不稳定。`});
+  ins.push({c:'green',tag:'整体健康',title:`${deptLabel}团队日均 ${ta}h`,body:`全期工作日均值 <strong>${ta}h</strong>，团队整体投入较高，建议定期关注成员身心状态。`});
+  document.getElementById('insightGrid').innerHTML=ins.map(i=>`<div class="ic ${i.c}"><div class="ic-tag">${i.tag}</div><div class="ic-title">${i.title}</div><div class="ic-body">${i.body}</div></div>`).join('');
+}
+
+// ═══════════════════════════════════════
+// P6 PRCM值班运营
+// ═══════════════════════════════════════
+function renderP6(){
+  if(!RAW?.dutyData)return;
+  const data=RAW.dutyData;
+  if(!data.length){document.getElementById('dutyContent').innerHTML=`<div style="padding:20px;color:var(--muted);text-align:center">暂无值班数据</div>`;return;}
+  const totAnom=data.reduce((s,d)=>s+d.anomCount,0);
+  const avgH=rnd(avga(data.filter(d=>d.avgH>0).map(d=>d.avgH)),2);
+
+  let html=`<div class="kpi-row" style="grid-template-columns:repeat(4,1fr);margin-bottom:18px">
+    ${[{c:'teal',l:'值班人员',v:data.length+'人',s:'排班内'},{c:'c2',l:'班均工时',v:avgH+'h',s:'工作班次均值'},
+       {c:'red',l:'工时异常',v:totAnom+'次',s:'偏低/偏高班次'},{c:'amber',l:'异常人员',v:data.filter(d=>d.anomCount>0).length+'人',s:'有异常班次'}
+    ].map(k=>`<div class="kpi ${k.c}"><div class="kpi-lbl">${k.l}</div><div class="kpi-val">${k.v}</div><div class="kpi-sub">${k.s}</div></div>`).join('')}
+  </div>`;
+
+  html+=`<div style="background:#f0fdfa;border:1px solid #99f6e4;border-radius:8px;padding:10px 16px;font-size:11px;color:#0d9488;margin-bottom:18px;line-height:2;">
+    📋 <strong>排班规则</strong>：
+    <span class="sh-bai">白班</span> 8:00–17:00（约9h）&nbsp;
+    <span class="sh-zhong">中班</span> 16:00–次日0:20（约8.3h）&nbsp;
+    <span class="sh-ye">夜班</span> 0:00–8:20（约8.3h）&nbsp;
+    <span class="sh-xiu">休</span> 休息日（不计入均值）
+    &nbsp;·&nbsp; 夜班工作内容相对较少，异常判断设置宽松区间（≥5h）
+  </div>`;
+
+  // Per person cards
+  html+=`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:14px;margin-bottom:22px;">`;
+  data.forEach(p=>{
+    const shBadges=(['白','中','夜'].filter(k=>p.sc[k]>0)).map(k=>{
+      const cls=k==='白'?'sh-bai':k==='中'?'sh-zhong':'sh-ye';
+      return`<span class="${cls}">${k==='白'?'白班':k==='中'?'中班':'夜班'}×${p.sc[k]}</span>`;
+    }).join(' ');
+    const anomHtml=p.anomRecs.length
+      ?`<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
+          <div style="font-size:11px;font-weight:600;color:var(--red);margin-bottom:6px">⚠️ 工时异常 ${p.anomRecs.length} 条</div>
+          <div style="display:flex;flex-wrap:wrap;gap:5px;">
+            ${p.anomRecs.map(r=>{
+              const sc=r.shift==='白'?'sh-bai':r.shift==='中'?'sh-zhong':r.shift==='夜'?'sh-ye':'sh-xiu';
+              return`<div style="background:#fef2f2;border:1px solid #fecaca;border-radius:7px;padding:4px 10px;font-size:11px;display:inline-flex;align-items:center;gap:6px;">
+                <span style="color:var(--muted)">${r.dl} ${getDOW(r.dl)}</span>
+                <span class="${sc}">${r.shift}</span>
+                <span style="color:var(--red);font-weight:700">${r.h}h</span>
+                <span style="color:var(--muted)">${r.anomNote.join(' ')}</span>
+              </div>`;
+            }).join('')}
+          </div>
+        </div>`
+      :`<div style="margin-top:8px;font-size:11px;color:var(--green)">✅ 本期无工时异常</div>`;
+    html+=`<div class="card" style="padding:16px 18px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+        <span style="font-size:14px;font-weight:700">${p.name}</span>
+        <div style="display:flex;gap:5px;flex-wrap:wrap;">${shBadges}</div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:6px;text-align:center;">
+        <div style="background:#f0fdfa;border-radius:8px;padding:8px 4px;"><div style="font-size:18px;font-weight:700;font-family:'DM Mono';color:var(--teal)">${p.avgH}h</div><div style="font-size:10px;color:var(--muted)">班均工时</div></div>
+        <div style="background:#f0f9ff;border-radius:8px;padding:8px 4px;"><div style="font-size:18px;font-weight:700;font-family:'DM Mono';color:var(--c2)">${p.worked}天</div><div style="font-size:10px;color:var(--muted)">上班天数</div></div>
+        <div style="background:#fffbeb;border-radius:8px;padding:8px 4px;"><div style="font-size:18px;font-weight:700;font-family:'DM Mono';color:var(--amber)">${p.off}天</div><div style="font-size:10px;color:var(--muted)">休息天数</div></div>
+        <div style="background:${p.anomCount>0?'var(--redl)':'var(--greenl)'};border-radius:8px;padding:8px 4px;"><div style="font-size:18px;font-weight:700;font-family:'DM Mono';color:${p.anomCount>0?'var(--red)':'var(--green)'}">${p.anomCount}次</div><div style="font-size:10px;color:var(--muted)">异常班次</div></div>
+      </div>
+      ${anomHtml}
+    </div>`;
+  });
+  html+=`</div>`;
+
+  // Anomaly summary table
+  const allA=data.flatMap(p=>p.anomRecs.map(r=>({...r,pName:p.name})));
+  if(allA.length){
+    html+=`<div class="sec-hd" style="margin-bottom:10px"><div class="sec-bar" style="background:var(--red)"></div><div class="sec-title" style="font-size:14px">异常汇总</div></div>
+    <div class="card"><div class="tbl-wrap"><table>
+      <thead><tr><th>姓名</th><th>日期</th><th>星期</th><th>排班</th><th>实际工时</th><th>异常说明</th></tr></thead>
+      <tbody>${allA.sort((a,b)=>a.dl.localeCompare(b.dl)).map(r=>{
+        const sc=r.shift==='白'?'sh-bai':r.shift==='中'?'sh-zhong':r.shift==='夜'?'sh-ye':'sh-xiu';
+        return`<tr><td style="font-weight:700">${r.pName}</td><td class="num">${r.dl}</td><td>${getDOW(r.dl)}</td>
+          <td><span class="${sc}">${r.shift}</span></td>
+          <td class="num" style="color:var(--red);font-weight:700">${r.h}h</td>
+          <td style="font-size:11px;color:var(--ink2)">${r.anomNote.join('；')}</td></tr>`;
+      }).join('')}</tbody>
+    </table></div></div>`;
+  }
+  document.getElementById('dutyContent').innerHTML=html;
+}
+
+// ═══════════════════════════════════════
+// NAV & TABS
+// ═══════════════════════════════════════
+function switchPage(id){
+  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.p===id));
+  document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===id));
+}
+document.querySelectorAll('.nav-btn[data-p]').forEach(btn=>btn.addEventListener('click',()=>switchPage(btn.dataset.p)));
+document.querySelectorAll('.itab').forEach(tab=>tab.addEventListener('click',()=>{
+  document.querySelectorAll('#empTabs .itab').forEach(t=>t.classList.remove('active'));tab.classList.add('active');
+  document.querySelectorAll('#p4 .ipane').forEach(pane=>pane.classList.remove('active'));document.getElementById(tab.dataset.pane).classList.add('active');
+}));
+
+// PDF
+function doPDF(){
+  document.querySelectorAll('.page').forEach(p=>p.style.display='block');
+  document.querySelectorAll('.ipane').forEach(p=>p.style.display='block');
+  renderP5();
+  setTimeout(()=>{window.print();setTimeout(()=>{
+    document.querySelectorAll('.page').forEach(p=>p.style.display='none');
+    document.querySelectorAll('.ipane').forEach(p=>{p.style.display='none';if(p.classList.contains('active'))p.style.display='block';});
+    const a=document.querySelector('.nav-btn.active');if(a)document.getElementById(a.dataset.p).style.display='block';else document.getElementById('p1').style.display='block';
+  },500);},200);
+}
+</script>
+</body>
+</html>
